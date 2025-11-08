@@ -1,5 +1,12 @@
 package main
 
+import (
+	"errors"
+	"fmt"
+	"math/rand"
+	"time"
+)
+
 type playerIndex int
 
 type bullet bool
@@ -34,11 +41,11 @@ type player struct {
 }
 
 func (p player) String() string {
-	return sprintf("\033[%dm%s\033[0m", p.color, p.name)
+	return fmt.Sprintf("\033[%dm%s\033[0m", p.color, p.name)
 }
 
 type gamestate struct {
-	s system
+	platform
 
 	damage                                               int
 	bonuses                                              [2][bonusCOUNT]int
@@ -59,17 +66,17 @@ func statusbarHealthString(gs *gamestate, health int) string {
 	if gs.level == 2 && health == 1 {
 		return "\033[31mx\033[0m"
 	}
-	return sprintf("%d", health)
+	return fmt.Sprintf("%d", health)
 }
 
 func printStatusbar(gs *gamestate) {
-	gs.s.println(sprintf(
+	gs.println(fmt.Sprintf(
 		"%s's health:%s | %s's health:%s | level:%d",
 		gs.players[0], statusbarHealthString(gs, gs.healths[0]),
 		gs.players[1], statusbarHealthString(gs, gs.healths[1]),
 		gs.level+1,
 	))
-	gs.s.println(sprintf(
+	gs.println(fmt.Sprintf(
 		"боевых: %d | холостых: %d",
 		gs.bullets,
 		gs.gunlen-gs.bullets,
@@ -83,31 +90,31 @@ func bonusesMenu(gs *gamestate) {
 		options := []string{}
 		for bonusType, bonus := range bonuses {
 			if bonus > 0 {
-				options = append(options, sprintf("%s (%d)", bonusNames[bonusType], bonus))
+				options = append(options, fmt.Sprintf("%s (%d)", bonusNames[bonusType], bonus))
 			}
 		}
 		if len(options) == 0 {
-			gs.s.println("у вас нет бонусов")
+			gs.println("у вас нет бонусов")
 			return
 		}
 
-		gs.s.clear()
+		gs.clear()
 		printStatusbar(gs)
-		choose := gs.s.pick(gs.players[gs.currentPlayer].String()+", выбери бонус:",
+		choose := gs.pick(gs.players[gs.currentPlayer].String()+", выбери бонус:",
 			append(options,
 				"вернуться",
 				"справка",
 			)...)
 		switch choose {
 		case len(options):
-			gs.s.clear()
+			gs.clear()
 			return
 		case len(options) + 1:
-			gs.s.println("Лупа        позволяет посмотреть, какой патрон сейчас заряжен")
-			gs.s.println("Сигареты    добавляют одно очко здоровья")
-			gs.s.println("Банка пива  позволяет выстрелить в воздух")
-			gs.s.println("Ножовка     отрезает часть дула, позволяя нанести двойной урон")
-			gs.s.println("Наручники   противник пропускает ход")
+			gs.println("Лупа        позволяет посмотреть, какой патрон сейчас заряжен")
+			gs.println("Сигареты    добавляют одно очко здоровья")
+			gs.println("Банка пива  позволяет выстрелить в воздух")
+			gs.println("Ножовка     отрезает часть дула, позволяя нанести двойной урон")
+			gs.println("Наручники   противник пропускает ход")
 		default:
 			bonusFuncs := []func(*gamestate){
 				bonusLens:      lens,
@@ -124,40 +131,40 @@ func bonusesMenu(gs *gamestate) {
 
 func lens(gs *gamestate) {
 	if gs.gun[gs.counter] == bulletReal {
-		gs.s.println("\033[31mбоевой\033[0m")
+		gs.println("\033[31mбоевой\033[0m")
 		gs.mood = mood1
 	} else {
-		gs.s.println("\033[31mхолостой\033[0m")
+		gs.println("\033[31mхолостой\033[0m")
 		gs.mood = mood0
 	}
 	gs.bonuses[gs.currentPlayer][bonusLens]--
 
-	gs.s.sleep(2)
+	gs.sleep(2)
 }
 
 func handcuffs(gs *gamestate) {
 	if gs.isHandcuffsStatusLocked || gs.isHandcuffsStatusLastLocked {
-		gs.s.println(gs.players[gs.nextPlayer].String() + " уже закован в наручники")
+		gs.println(gs.players[gs.nextPlayer].String() + " уже закован в наручники")
 	} else {
 		gs.isHandcuffsStatusLocked = true
 		gs.bonuses[gs.currentPlayer][bonusHandcuffs]--
-		gs.s.println(gs.players[gs.currentPlayer].String() + " заковал " + gs.players[gs.nextPlayer].String() + " в наручники")
+		gs.println(gs.players[gs.currentPlayer].String() + " заковал " + gs.players[gs.nextPlayer].String() + " в наручники")
 	}
 
-	gs.s.sleep(2)
+	gs.sleep(2)
 }
 
 func beer(gs *gamestate) {
-	gs.s.println(gs.players[gs.currentPlayer].String() + " выпил пиво")
-	gs.s.sleep(2)
-	gs.s.println(gs.players[gs.currentPlayer].String() + " стреляет")
-	gs.s.sleep(2)
+	gs.println(gs.players[gs.currentPlayer].String() + " выпил пиво")
+	gs.sleep(2)
+	gs.println(gs.players[gs.currentPlayer].String() + " стреляет")
+	gs.sleep(2)
 
 	if gs.gun[gs.counter] == bulletReal {
-		gs.s.println("\033[31mбах\033[0m")
+		gs.println("\033[31mбах\033[0m")
 		gs.bullets--
 	} else {
-		gs.s.println("\033[32mщёлк\033[0m")
+		gs.println("\033[32mщёлк\033[0m")
 	}
 	gs.bonuses[gs.currentPlayer][bonusBeer]--
 	gs.counter++
@@ -167,23 +174,23 @@ func beer(gs *gamestate) {
 	}
 	gs.damage = 1
 
-	gs.s.sleep(2)
+	gs.sleep(2)
 }
 
 func cigarette(gs *gamestate) {
 	gs.bonuses[gs.currentPlayer][bonusCigarette]--
-	gs.s.println(gs.players[gs.currentPlayer].String() + " покурил")
+	gs.println(gs.players[gs.currentPlayer].String() + " покурил")
 
-	gs.s.sleep(2)
+	gs.sleep(2)
 
 	if gs.healths[gs.currentPlayer] == 1 && gs.level == 2 {
-		gs.s.clear()
+		gs.clear()
 		printStatusbar(gs)
 
-		gs.s.println("здоровье не восполенено")
+		gs.println("здоровье не восполенено")
 
-		gs.s.sleep(2)
-		gs.s.clear()
+		gs.sleep(2)
+		gs.clear()
 	} else {
 		if gs.healths[gs.currentPlayer] < 7 {
 			gs.healths[gs.currentPlayer]++
@@ -193,28 +200,28 @@ func cigarette(gs *gamestate) {
 
 func saw(gs *gamestate) {
 	gs.bonuses[gs.currentPlayer][bonusSaw]--
-	gs.s.println(gs.players[gs.currentPlayer].String() + " сделал обрез")
+	gs.println(gs.players[gs.currentPlayer].String() + " сделал обрез")
 	gs.damage = 2
 
-	gs.s.sleep(2)
+	gs.sleep(2)
 }
 
 func winnerqualifier(gs *gamestate, winner, target playerIndex) {
 	if target == 1 {
-		gs.s.println(gs.players[gs.currentPlayer].String() + " стреляет в себя")
+		gs.println(gs.players[gs.currentPlayer].String() + " стреляет в себя")
 		if gs.gun[gs.counter] == bulletReal {
 			playerchanger(gs)
 		}
 	} else {
-		gs.s.println(gs.players[gs.currentPlayer].String() + " стреляет в " + gs.players[gs.nextPlayer].String())
+		gs.println(gs.players[gs.currentPlayer].String() + " стреляет в " + gs.players[gs.nextPlayer].String())
 	}
 	if gs.gun[gs.counter] == bulletBlank {
-		gs.s.println("\033[32mщёлк\033[0m")
-		gs.s.sleep(1)
+		gs.println("\033[32mщёлк\033[0m")
+		gs.sleep(1)
 		return
 	} else {
-		gs.s.println("\033[31mбах\033[0m")
-		gs.s.sleep(1)
+		gs.println("\033[31mбах\033[0m")
+		gs.sleep(1)
 	}
 
 	gs.bullets--
@@ -225,8 +232,8 @@ func winnerqualifier(gs *gamestate, winner, target playerIndex) {
 	}
 	if gs.healths[0] < 1 || gs.healths[1] < 1 {
 		gs.isGameover = true
-		gs.s.println("Выиграл " + gs.players[winner].String() + "!")
-		gs.s.sleep(3)
+		gs.println("Выиграл " + gs.players[winner].String() + "!")
+		gs.sleep(3)
 	}
 }
 
@@ -236,58 +243,60 @@ func playerchanger(gs *gamestate) {
 	gs.isHandcuffsStatusLocked = false
 }
 
+var _dealerReplicas = [...]string{"хм", "интересно!", "..."}
+
 func dealer(gs *gamestate) {
 	gs.mood = mood0
-	replics := [...]string{"хм", "интересно!", "..."}
-	gs.s.println(gs.players[gs.currentPlayer].String() + replics[gs.s.randintn(len(replics))])
-	gs.s.sleep(1)
+	gs.println(gs.players[gs.currentPlayer].String() + _dealerReplicas[gs.randintn(len(_dealerReplicas))])
+	gs.sleep(1)
 	if gs.bullets == 0 {
 		gs.mood = mood2
 	}
 	chance := 100 * gs.bullets / gs.gunlen
-	rnd := chance + (gs.s.randintn(100)+1)*(100-chance)/100
+	rnd := chance + (gs.randintn(100)+1)*(100-chance)/100
 	const moodchangerplank = 95
 	if rnd > moodchangerplank {
 		gs.mood = mood1
 	}
 
 	if gs.mood != mood2 {
-		if gs.bonuses[gs.currentPlayer][bonusLens] != 0 && gs.mood == mood1 {
+		bonuses := gs.bonuses[gs.currentPlayer]
+		if bonuses[bonusLens] != 0 && gs.mood == mood1 {
 			lens(gs)
 		}
-		for gs.bonuses[gs.currentPlayer][bonusCigarette] != 0 {
+		for bonuses[bonusCigarette] != 0 {
 			cigarette(gs)
 		}
-		if gs.bonuses[gs.currentPlayer][bonusHandcuffs] != 0 && !gs.isHandcuffsStatusLastLocked && !gs.isHandcuffsStatusLocked {
-			if gs.s.randintn(2) == 1 {
+		if bonuses[bonusHandcuffs] != 0 && !gs.isHandcuffsStatusLastLocked && !gs.isHandcuffsStatusLocked {
+			if gs.randintn(2) == 1 {
 				handcuffs(gs)
 				gs.mood = mood1
 			}
 		}
-		if gs.bonuses[gs.currentPlayer][bonusSaw] != 0 && gs.mood == mood1 && gs.healths[gs.currentPlayer] > 1 {
+		if bonuses[bonusSaw] != 0 && gs.mood == mood1 && gs.healths[gs.currentPlayer] > 1 {
 			saw(gs)
 		}
-		if gs.bonuses[gs.currentPlayer][bonusBeer] != 0 {
-			if gs.s.randintn(2) == 1 && gs.mood == mood1 {
+		if bonuses[bonusBeer] != 0 {
+			if gs.randintn(2) == 1 && gs.mood == mood1 {
 				beer(gs)
 			}
 		}
 	}
 
-	gs.s.clear()
+	gs.clear()
 	printStatusbar(gs)
 
 	const plank = 80
 	var target playerIndex
 	if rnd > plank && gs.mood == mood0 || gs.mood == mood1 {
 		target = 2
-		gs.s.println(gs.players[gs.currentPlayer].String() + ", ты готов умереть?")
+		gs.println(gs.players[gs.currentPlayer].String() + ", ты готов умереть?")
 	} else {
 		target = 1
-		gs.s.println(gs.players[gs.currentPlayer].String() + ", попытаем удачу?")
+		gs.println(gs.players[gs.currentPlayer].String() + ", попытаем удачу?")
 	}
 
-	gs.s.sleep(1.5)
+	gs.sleep(time.Second * 3 / 2)
 	targetchoose(gs, target)
 }
 
@@ -312,56 +321,64 @@ func magazinregen(gs *gamestate) {
 	gs.gunlen = gs.guncap
 	gs.bullets = gs.bulletsnum
 
-	for i := 0; i < gs.bullets; i++ {
+	for i := range gs.bullets {
 		gs.gun[i] = bulletReal
 	}
 	for i := gs.bullets; i < gs.gunlen; i++ {
 		gs.gun[i] = bulletBlank
 	}
-	{
-		// Fisher-Yates shuffle: https://en.wikipedia.org/wiki/Fisher%E2%80%93Yates_shuffle
-		i := len(gs.gun) - 1
-		for ; i > 0; i-- {
-			j := int(gs.s.randintn(i + 1))
-			gs.gun[i], gs.gun[j] = gs.gun[j], gs.gun[i]
-		}
-	}
+	rand.Shuffle(gs.gunlen, func(i, j int) {
+		gs.gun[i], gs.gun[j] = gs.gun[j], gs.gun[i]
+	})
 
-	gs.s.clear()
+	gs.clear()
 	printStatusbar(gs)
-	gs.s.println(sprintf(
+	gs.println(fmt.Sprintf(
 		"%d боевых %d холостых",
 		gs.bullets, gs.gunlen-gs.bullets,
 	))
-	gs.s.sleep(3)
-	gs.s.clear()
+	gs.sleep(3)
+	gs.clear()
 
 	// bonus giver
-	for playerI := 0; playerI < 2; playerI++ {
+	for playerI := range gs.bonuses {
 		bonussumcounter := 0
 		for _, n := range gs.bonuses[playerI] {
-			bonussumcounter += int(n)
+			bonussumcounter += n
 		}
 
 		// bonus generator
 		for i := 0; i < gs.level*2-bonussumcounter; i++ {
-			gs.bonuses[playerI][gs.s.randintn(int(bonusCOUNT))]++
+			gs.bonuses[playerI][gs.randintn(int(bonusCOUNT))]++
 		}
 	}
 }
 
-func run(s system) {
+func run(s platform) {
 	s.clear()
 
-	firstPlayerName := s.readString("Первый участник, представьтесь")
-	secondPlayerName := s.readString("Второй участник, представьтесь")
+	firstPlayerName := s.readString("Первый участник, представьтесь", func(s string) error {
+		if s == "" {
+			return errors.New("имя не может быть пустым")
+		}
+		return nil
+	})
+	secondPlayerName := s.readString("Второй участник, представьтесь", func(s string) error {
+		if s == "" {
+			return errors.New("имя не может быть пустым")
+		}
+		if s == firstPlayerName {
+			return errors.New("имя не может совпадать с первым игроком")
+		}
+		return nil
+	})
 	s.clear()
 
 	// levels loop
-	for level := 0; level < 3; level++ {
+	for level := range 3 {
 		health := 2 + level
 		gs := gamestate{
-			s:             s,
+			platform:      s,
 			gunlen:        3,
 			bullets:       1,
 			damage:        1,
@@ -372,13 +389,13 @@ func run(s system) {
 			currentPlayer: 0, nextPlayer: 1,
 			isGameover:              false,
 			isHandcuffsStatusLocked: false, isHandcuffsStatusLastLocked: false,
-			gun: make([]bullet, 999),
 			players: [2]player{
 				{firstPlayerName, 31},
 				{secondPlayerName, 32},
 			},
 			mood: mood0,
 			// not initialized
+			gun:        make([]bullet, 20),
 			guncap:     0,
 			bulletsnum: 0,
 		}
@@ -422,5 +439,5 @@ func run(s system) {
 }
 
 func main() {
-	run(realSystem{})
+	run(termPlatform{})
 }

@@ -8,61 +8,51 @@ import (
 	"github.com/charmbracelet/huh"
 )
 
-var sprintf = fmt.Sprintf // to not import fmt in main.go
-
 const _clear = "\033[H\033[2J"
 
-type system interface {
-	sleep(float64)
+type platform interface {
+	sleep(time.Duration)
 	clear()
 	println(string)
-	readString(string) string
+	readString(string, func(string) error) string
 	pick(string, ...string) int
 	randintn(int) int
 }
 
-type realSystem struct{}
+type termPlatform struct{}
 
-func (t realSystem) sleep(f float64) {
-	time.Sleep(time.Duration(f * float64(time.Second)))
+func (t termPlatform) sleep(d time.Duration) {
+	time.Sleep(d)
 }
 
-func (t realSystem) clear() {
-	// clear terminal
+// clear terminal
+func (t termPlatform) clear() {
 	fmt.Print(_clear)
 }
 
-func (t realSystem) println(s string) {
+func (t termPlatform) println(s string) {
 	fmt.Println(s)
 }
 
-func (t realSystem) readString(title string) string {
+func (t termPlatform) readString(title string, validate func(string) error) string {
 	var result string
-	huh.NewInput().
+	_ = huh.NewInput().
 		Title(title).
 		Prompt("> ").
-		Validate(func(s string) error {
-			// if s == "" {
-			// 	return errors.New("имя не может быть пустым")
-			// }
-			// if s == firstPlayerName {
-			// 	return errors.New("имя не может совпадать с первым игроком")
-			// }
-			return nil
-		}).
+		Validate(validate).
 		Value(&result).
 		Run()
 	return result
 }
 
-func (t realSystem) pick(title string, choices ...string) int {
+func (t termPlatform) pick(title string, choices ...string) int {
 	options := make([]huh.Option[int], len(choices))
 	for i, choice := range choices {
 		options[i] = huh.NewOption(choice, i)
 	}
 
 	var choice int
-	huh.NewSelect[int]().
+	_ = huh.NewSelect[int]().
 		Title(title).
 		Options(options...).
 		Value(&choice).
@@ -70,6 +60,6 @@ func (t realSystem) pick(title string, choices ...string) int {
 	return choice
 }
 
-func (t realSystem) randintn(n int) int {
+func (t termPlatform) randintn(n int) int {
 	return rand.Intn(n)
 }

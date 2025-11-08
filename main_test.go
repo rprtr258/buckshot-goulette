@@ -3,42 +3,47 @@ package main
 import (
 	"bytes"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
 
-type fakeSystem struct {
+type fakePlatform struct {
 	b            bytes.Buffer
 	onReadString func(string) string
 	onPick       func(string, ...string) int
 	onRandintn   func(int) int
 }
 
-func (t *fakeSystem) sleep(_ float64) {}
+func (t *fakePlatform) sleep(time.Duration) {}
 
-func (t *fakeSystem) clear() {
+func (t *fakePlatform) clear() {
 	t.b.WriteString(_clear)
 }
 
-func (t *fakeSystem) println(s string) {
+func (t *fakePlatform) println(s string) {
 	t.b.WriteString(s)
 	t.b.WriteByte('\n')
 }
 
-func (t *fakeSystem) readString(title string) string {
-	return t.onReadString(title)
+func (t *fakePlatform) readString(title string, validate func(string) error) string {
+	res := t.onReadString(title)
+	if err := validate(res); err != nil {
+		panic(err)
+	}
+	return res
 }
 
-func (t *fakeSystem) pick(title string, choices ...string) int {
+func (t *fakePlatform) pick(title string, choices ...string) int {
 	return t.onPick(title, choices...)
 }
 
-func (t *fakeSystem) randintn(n int) int {
+func (t *fakePlatform) randintn(n int) int {
 	return t.onRandintn(n)
 }
 
 func TestRealAmongFirstThreeBullets(t *testing.T) {
-	s := &fakeSystem{
+	s := &fakePlatform{
 		b: bytes.Buffer{},
 		onReadString: func(title string) string {
 			switch title {
